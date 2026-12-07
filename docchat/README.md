@@ -23,7 +23,7 @@ A single-agent personal assistant that answers from **your documents (RAG)**, an
 | Text chat | Streaming SSE, ChatGPT-style UI with markdown + sources |
 | Voice input | 🎤 button → MediaRecorder → Groq Whisper (`whisper-large-v3-turbo`) → same agent |
 | Voice output | Groq Orpheus TTS (`canopylabs/orpheus-v1-english`); falls back to browser SpeechSynthesis |
-| UI theme | Claude-inspired system from `DESIGN.md`: cream canvas, coral primary, dark navy sidebar, serif display + Inter |
+| UI theme | [Jarvis workspace design](DESIGN.md): cream canvas, terracotta controls, charcoal history rail, and tools beside the composer |
 | RAG | Upload PDF/DOCX/PPTX/ODT/RTF/HTML/JSON/TXT/CSV/MD/LOG (+ images via OCR) → parse → chunk → embed (local `bge-small-en-v1.5`) |
 | OCR | Scanned/image-only PDFs and screenshots are read with local RapidOCR (models bundled in the wheel; no runtime download, capped at 30 pages) |
 | Hybrid search | Vector cosine + SQLite FTS5 BM25, fused with **Reciprocal Rank Fusion** |
@@ -89,6 +89,11 @@ be exported in your shell.
 | `CHART_SIGNING_KEY` | random per process | HMAC key for short-lived chart URLs |
 
 ## Architecture
+
+`POST /api/chat` accepts an optional `title` for a new conversation. Jarvis trims
+it to 200 characters and falls back to the first message when no title is supplied.
+The SSE `start` event includes the saved title. Use `PATCH /api/sessions/{id}` to
+rename an existing conversation.
 
 ```
 Frontend (vanilla JS) ── SSE ──> FastAPI (server.py)
@@ -221,7 +226,7 @@ without the OCR stack installed, image OCR, corrupt-file errors).
   so daily token usage is tracked locally: every response's `usage.total_tokens`
   is accumulated per model in `data/usage.json`, and 429 rate-limit bodies
   (which carry the account's own `Limit/Used` counters) correct the local count
-  upward so a fresh install converges on the real usage. The sidebar footer and
-  Settings show a meter; limits are the documented per-model TPD values.
+  upward so a fresh install converges on the real usage. Settings shows a meter
+  with the documented per-model token limits.
 - TTS voice list is a curated subset of Orpheus voices; invalid voices produce a clear error.
 - Local app — bind to `127.0.0.1` only. Don't expose it to a network.

@@ -19,6 +19,9 @@ const state = {
   notes: [],
   images: true,
   current: null, // session id
+  activeTitle: "",
+  draftTitle: "",
+  loadingChat: false,
   streaming: false,
   abort: null,
   keySet: false,
@@ -137,7 +140,7 @@ function renderDocs() {
     main.append(nm, meta);
     const del = document.createElement("button");
     del.className = "doc-del";
-    del.textContent = "✕";
+    del.innerHTML = workspaceIcon("close");
     del.title = "Delete document";
     del.onclick = async () => {
       if (!confirm(`Delete "${d.name}" from memory?`)) return;
@@ -180,7 +183,7 @@ function renderSheets() {
     main.append(nm, meta);
     const del = document.createElement("button");
     del.className = "doc-del";
-    del.textContent = "✕";
+    del.innerHTML = workspaceIcon("close");
     del.title = "Delete spreadsheet";
     del.onclick = async () => {
       if (!confirm(`Delete spreadsheet "${s.name}"?`)) return;
@@ -188,6 +191,7 @@ function renderSheets() {
         await api(`/api/sheets/${s.id}`, { method: "DELETE" });
         state.sheets = state.sheets.filter((x) => x.id !== s.id);
         renderSheets();
+        updateStat();
         toast("Spreadsheet deleted.", "ok");
       } catch (err) { toast(err.message, "err"); }
     };
@@ -203,6 +207,7 @@ async function uploadSheet(file) {
     const data = await api("/api/sheets", { method: "POST", body: fd });
     state.sheets = data.sheets;
     renderSheets();
+    updateStat();
     toast(`Indexed spreadsheet ✓ (${data.sheet.rows} rows)`, "ok");
   } catch (err) {
     toast(`Sheet ${file.name}: ${err.message}`, "err");
@@ -232,7 +237,8 @@ function renderMemory() {
     main.append(nm, meta);
     const del = document.createElement("button");
     del.className = "doc-del";
-    del.textContent = "✕";
+    del.innerHTML = workspaceIcon("close");
+    del.title = "Forget fact";
     del.onclick = async () => {
       try {
         await api(`/api/memory/${m.id}`, { method: "DELETE" });
@@ -309,7 +315,7 @@ function renderTasks() {
     }
     const del = document.createElement("button");
     del.className = "doc-del";
-    del.textContent = "✕";
+    del.innerHTML = workspaceIcon("close");
     del.title = "Delete task";
     del.onclick = async () => {
       try {
@@ -365,7 +371,7 @@ function renderNotes() {
     main.append(nm, meta);
     const del = document.createElement("button");
     del.className = "doc-del";
-    del.textContent = "✕";
+    del.innerHTML = workspaceIcon("close");
     del.title = "Delete note";
     del.onclick = async () => {
       try {
@@ -414,7 +420,7 @@ function renderProjectChip() {
   label.textContent = `Project: ${project.name}`;
   const clear = document.createElement("button");
   clear.className = "project-clear";
-  clear.textContent = "✕";
+  clear.innerHTML = workspaceIcon("close");
   clear.title = "Clear project";
   clear.onclick = () => selectProject(null);
   chip.replaceChildren(label, clear);
@@ -449,10 +455,11 @@ function renderProjects() {
     main.append(nm, meta);
     const del = document.createElement("button");
     del.className = "doc-del";
-    del.textContent = "✕";
+    del.innerHTML = workspaceIcon("close");
     del.title = "Delete project";
     del.onclick = async (e) => {
       e.stopPropagation();
+      if (p.id === state.project && chatIsBusy()) return;
       if (!confirm(`Delete project "${p.name}" and its index?`)) return;
       try {
         await api(`/api/projects/${p.id}`, { method: "DELETE" });
@@ -465,7 +472,12 @@ function renderProjects() {
     };
     li.append(icon, main, del);
     li.onclick = () => selectProject(p.id);
-    li.onkeydown = (e) => { if (e.key === "Enter") selectProject(p.id); };
+    li.onkeydown = (e) => {
+      if (e.target === li && (e.key === "Enter" || e.key === " ")) {
+        e.preventDefault();
+        selectProject(p.id);
+      }
+    };
     list.appendChild(li);
   }
   renderProjectChip();
@@ -477,18 +489,21 @@ async function loadProjects() {
 }
 
 function selectProject(pid) {
+  if (chatIsBusy()) return;
   state.project = pid || null;
   if (state.current) {
     // A project switch starts a fresh conversation; the demo cap is enforced
     // server-side when the first message creates a session.
     state.current = null;
+    state.activeTitle = "";
     $("#chat").innerHTML = "";
     emptyEl.classList.remove("hidden");
   }
   renderProjects();
   renderProjectChip();
   renderSessions();
-  inputEl.focus();
+  if (toolPanel.open && !$("[data-tool-panel='projects']").hidden) toolPanel.close();
+  if (!toolPanel.open) inputEl.focus();
 }
 
 async function uploadProject(file) {
@@ -504,6 +519,7 @@ async function uploadProject(file) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
     state.projects = data.projects || [];
+    renderProjects();
     selectProject(data.project.id);
     toast(`Project ready: ${data.project.name} (${data.stats.files} files, ${data.stats.chunks} chunks)`, "ok");
   } catch (err) {
@@ -525,7 +541,6 @@ function relTime(ts) {
 }
 
 const PIN_SVG = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M6 1.2l2.3 3.6.7.2v1H3v-1l.7-.2L6 1.2zM4.8 6.5V10M7.2 6.5V10" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/></svg>';
-const EXPORT_SVG = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M6 1.5v5M3.5 4 6 6.5 8.5 4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 9.5h8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>';
 
 function renderChatLimit() {
   const el = $("#chat-limit");
@@ -538,83 +553,53 @@ function renderChatLimit() {
   }
 }
 
+function renderChatTitle() {
+  const title = (state.current ? state.activeTitle : state.draftTitle) || "New chat";
+  $("#chat-title").textContent = title;
+  $("#btn-chat-title").setAttribute("aria-label", `Rename chat: ${title}`);
+}
+
 function renderSessions() {
   const list = $("#sessions-list");
   list.innerHTML = "";
   renderChatLimit();
   const q = ($("#chat-search").value || "").trim().toLowerCase();
   const sessions = state.sessions.filter((s) => !q || s.title.toLowerCase().includes(q));
+  renderChatTitle();
+  if (!sessions.length) {
+    const item = document.createElement("li");
+    item.className = "session-empty";
+    item.textContent = q ? "No matching chats" : "No chats yet";
+    list.append(item);
+  }
   for (const s of sessions) {
-    const btn = document.createElement("div");
-    btn.role = "button";
-    btn.tabIndex = 0;
-    btn.className = "session-item" + (s.id === state.current ? " active" : "")
-      + (s.pinned ? " pinned" : "");
-    const main = document.createElement("span");
+    const item = document.createElement("li");
+    item.className = "session-item" + (s.id === state.current ? " active" : "") + (s.pinned ? " pinned" : "");
+    const main = document.createElement("button");
+    main.type = "button";
     main.className = "sess-main";
-    const t = document.createElement("span");
-    t.className = "sess-title";
-    t.textContent = s.title;
-    t.title = s.title + " (double-click to rename)";
+    if (s.id === state.current) main.setAttribute("aria-current", "true");
+    const title = document.createElement("span");
+    title.className = "sess-title";
+    title.textContent = title.title = s.title;
     const time = document.createElement("span");
     time.className = "sess-time";
-    time.textContent = (s.pinned ? "● " : "") + relTime(s.updated_at);
-    main.append(t, time);
-    const actions = document.createElement("span");
-    actions.className = "sess-actions";
-    const pin = document.createElement("button");
-    pin.className = "sess-btn" + (s.pinned ? " on" : "");
-    pin.title = s.pinned ? "Unpin" : "Pin chat";
-    pin.innerHTML = PIN_SVG;
-    pin.onclick = async (e) => {
-      e.stopPropagation();
-      try {
-        await api(`/api/sessions/${s.id}`, {
-          method: "PATCH", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ pinned: !s.pinned }),
-        });
-        await loadSessions();
-      } catch (err) { toast(err.message, "err"); }
-    };
-    const exp = document.createElement("button");
-    exp.className = "sess-btn";
-    exp.title = "Export conversation";
-    exp.innerHTML = EXPORT_SVG;
-    exp.onclick = (e) => {
-      e.stopPropagation();
-      window.open(`/api/sessions/${s.id}/export`, "_blank");
-    };
-    const del = document.createElement("button");
-    del.className = "sess-btn sess-del";
-    del.textContent = "✕";
-    del.title = "Delete chat";
-    del.onclick = async (e) => {
-      e.stopPropagation();
-      if (!confirm("Delete this chat?")) return;
-      try {
-        await api(`/api/sessions/${s.id}`, { method: "DELETE" });
-        if (state.current === s.id) newChat();
-        await loadSessions();
-        toast("Chat deleted.", "ok");
-      } catch (err) { toast(err.message, "err"); }
-    };
-    actions.append(pin, exp, del);
-    btn.append(main, actions);
-    btn.ondblclick = async () => {
-      const name = prompt("Rename chat", s.title);
-      if (name && name.trim() && name.trim() !== s.title) {
-        try {
-          await api(`/api/sessions/${s.id}`, {
-            method: "PATCH", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ title: name.trim() }),
-          });
-          await loadSessions();
-        } catch (err) { toast(err.message, "err"); }
-      }
-    };
-    btn.onclick = () => openSession(s.id);
-    btn.onkeydown = (e) => { if (e.key === "Enter") openSession(s.id); };
-    list.appendChild(btn);
+    if (s.pinned) time.innerHTML = PIN_SVG;
+    time.append(relTime(s.updated_at));
+    main.append(title, time);
+    main.onclick = () => openSession(s.id);
+    main.ondblclick = () => openChatDialog(s, true);
+
+    const actions = document.createElement("button");
+    actions.type = "button";
+    actions.className = "sess-btn";
+    actions.dataset.chatId = s.id;
+    actions.setAttribute("aria-haspopup", "dialog");
+    actions.title = "Actions for " + s.title;
+    actions.innerHTML = workspaceIcon("more");
+    actions.onclick = () => openChatDialog(s);
+    item.append(main, actions);
+    list.append(item);
   }
 }
 
@@ -629,33 +614,58 @@ function setDemoChats(n) {
 }
 
 function newChat() {
+  if (chatIsBusy()) return;
   // free-demo cap: guests/Clerk users get a limited number of chats
   if (state.demoMaxChats > 0 && state.sessions.length >= state.demoMaxChats) {
     toast(`Free demo limited to ${state.demoMaxChats} chats — delete an old chat to start a new one.`, "err");
     return;
   }
   state.current = null;
+  state.activeTitle = "";
+  state.draftTitle = "";
+  state.pendingFiles = [];
+  inputEl.value = "";
+  autoResize();
+  renderAttachChips();
   $("#chat").innerHTML = "";
   emptyEl.classList.remove("hidden");
   renderSessions();
   renderProjectChip();
+  if (historyIsOpen()) setHistoryOpen(false, false);
   inputEl.focus();
 }
 
 async function openSession(id) {
-  state.current = id;
+  if (chatIsBusy()) return;
   const session = state.sessions.find((s) => s.id === id);
+  if (!session) return;
+  state.loadingChat = true;
+  let data;
+  try {
+    data = await api(`/api/sessions/${id}/messages`);
+  } catch (err) {
+    toast(err.message, "err");
+    return;
+  } finally {
+    state.loadingChat = false;
+  }
+  state.current = id;
+  state.activeTitle = session.title;
+  state.draftTitle = "";
   state.project = (session && session.project_id) || null;
   renderProjects();
   emptyEl.classList.add("hidden");
-  const data = await api(`/api/sessions/${id}/messages`);
   const chat = $("#chat");
   chat.innerHTML = "";
   for (const m of data.messages) {
     if (m.role === "user") appendUserBubble(m.content);
-    else if (m.content) appendAssistant(m.content, m.sources || []);
+    else if (m.content) {
+      const message = appendAssistant(m.content);
+      renderSources(message, m.sources || []);
+    }
   }
   renderSessions();
+  if (historyIsOpen()) setHistoryOpen(false);
   scrollToBottom(true);
 }
 
@@ -754,20 +764,24 @@ function addImage(msg, url) {
   addActivity(msg, `<img class="gen-image" src="${url}" alt="generated image">`);
 }
 
+function downloadFile(blob, filename) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
 function addDownloadBtn(msg, text) {
   const content = msg.querySelector(".content");
   if (!content || content.querySelector(".dl-btn")) return;
   const btn = document.createElement("button");
   btn.className = "dl-btn";
-  btn.textContent = "⬇ Save as Markdown";
+  btn.textContent = "Save as Markdown";
   btn.title = "Download this answer as a .md file";
   btn.onclick = () => {
     const blob = new Blob([text], { type: "text/markdown;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "jarvis-answer.md";
-    a.click();
-    URL.revokeObjectURL(a.href);
+    downloadFile(blob, "jarvis-answer.md");
   };
   content.appendChild(btn);
 }
@@ -810,7 +824,7 @@ function scrollToBottom(force = false) {
 
 /* ---------------- streaming chat ---------------- */
 async function sendMessage(text, attachments = []) {
-  if (state.streaming) return;
+  if (chatIsBusy()) return;
   emptyEl.classList.add("hidden");
   appendUserBubble(text, attachments);
   inputEl.value = "";
@@ -821,6 +835,7 @@ async function sendMessage(text, attachments = []) {
   state.abortReason = null;
   sendBtn.classList.add("stop");
   sendBtn.title = "Stop";
+  sendBtn.setAttribute("aria-label", "Stop response");
 
   const assistantMsg = appendAssistant("", []);
   let buf = "";
@@ -845,7 +860,7 @@ async function sendMessage(text, attachments = []) {
       method: "POST",
       headers,
       body: JSON.stringify({ session_id: state.current, message: text, attachments,
-                             project_id: state.project }),
+                             project_id: state.project, title: !state.current ? state.draftTitle || undefined : undefined }),
       signal: state.abort.signal,
     });
     if (res.status === 401) {
@@ -875,6 +890,9 @@ async function sendMessage(text, attachments = []) {
           try { evt = JSON.parse(line.slice(6)); } catch (_) { continue; }
           if (evt.type === "start" && evt.session_id && !state.current) {
             state.current = evt.session_id;
+            state.activeTitle = evt.title || state.draftTitle || Array.from(text).slice(0, 70).join("");
+            state.draftTitle = "";
+            renderChatTitle();
           } else if (evt.type === "token") {
             answer += evt.text;
             setAssistantText(assistantMsg, answer, [], true);
@@ -924,6 +942,7 @@ async function sendMessage(text, attachments = []) {
     state.streaming = false;
     sendBtn.classList.remove("stop");
     sendBtn.title = "Send";
+    sendBtn.setAttribute("aria-label", "Send message");
     // every chip reaches a settled state: spinner off, completed check
     assistantMsg.querySelectorAll(".act-chip.busy").forEach((c) => {
       c.classList.remove("busy");
@@ -977,6 +996,7 @@ async function toggleMic() {
     state.recording = true;
     micBtn.classList.add("rec");
     micBtn.title = "Stop recording";
+    micBtn.setAttribute("aria-label", "Stop recording");
     toast("Recording… click the mic button to stop.", "ok");
   } catch (err) {
     toast("Microphone unavailable: " + err.message, "err");
@@ -988,11 +1008,13 @@ function stopRecording() {
   state.recording = false;
   micBtn.classList.remove("rec");
   micBtn.title = "Voice input";
+  micBtn.setAttribute("aria-label", "Voice input");
 }
 
 async function transcribe(blob) {
   micBtn.classList.add("processing");
   micBtn.title = "Transcribing…";
+  micBtn.setAttribute("aria-label", "Transcribing audio");
   const fd = new FormData();
   fd.append("file", blob, "voice.webm");
   try {
@@ -1005,6 +1027,7 @@ async function transcribe(blob) {
   } finally {
     micBtn.classList.remove("processing");
     micBtn.title = "Voice input";
+    micBtn.setAttribute("aria-label", "Voice input");
   }
 }
 
@@ -1049,7 +1072,7 @@ async function uploadFiles(files) {
   if (!files || !files.length) return;
   const note = $("#indexing-note");
   note.classList.remove("hidden");
-  note.textContent = "Indexing… (first upload downloads the free embedding model, ~100 MB)";
+  note.textContent = "Indexing files…";
   let ok = 0;
   for (const file of files) {
     if (file.size > 50 * 1024 * 1024) {
@@ -1076,7 +1099,24 @@ async function uploadFiles(files) {
 const ATTACH_EXTS = [".pdf", ".docx", ".pptx", ".odt", ".rtf", ".html", ".htm", ".json", ".txt", ".md", ".markdown", ".csv", ".log", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff"];
 const attachChipsEl = $("#attach-chips");
 
+function workspaceIcon(name) {
+  return `<svg class="ui-icon" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
+}
+
+function fileChip(name) {
+  const chip = document.createElement("span");
+  chip.className = "attach-chip";
+  chip.title = name;
+  chip.innerHTML = workspaceIcon("file");
+  const label = document.createElement("span");
+  label.className = "attach-name";
+  label.textContent = name;
+  chip.append(label);
+  return chip;
+}
+
 function stageAttachFiles(files) {
+  if (state.uploading) return;
   for (const f of files) {
     const ext = "." + (f.name.split(".").pop() || "").toLowerCase();
     if (!ATTACH_EXTS.includes(ext)) {
@@ -1097,15 +1137,22 @@ function renderAttachChips() {
   attachChipsEl.innerHTML = "";
   attachChipsEl.classList.toggle("hidden", state.pendingFiles.length === 0);
   state.pendingFiles.forEach((f, i) => {
-    const chip = document.createElement("span");
-    chip.className = "attach-chip";
-    const kb = f.size > 1024 * 1024 ? `${(f.size / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(f.size / 1024))} KB`;
-    chip.innerHTML = `📄 ${f.name.replace(/</g, "&lt;")} <small>${kb}</small>`;
+    const chip = fileChip(f.name);
+    const size = document.createElement("small");
+    size.textContent = fmtSize(f.size);
+    chip.append(size);
     const x = document.createElement("button");
     x.className = "attach-x";
-    x.title = "Remove";
-    x.textContent = "✕";
-    x.addEventListener("click", () => { state.pendingFiles.splice(i, 1); renderAttachChips(); });
+    x.title = `Remove ${f.name}`;
+    x.setAttribute("aria-label", x.title);
+    x.innerHTML = workspaceIcon("close");
+    x.addEventListener("click", () => {
+      if (state.uploading) return;
+      state.pendingFiles.splice(i, 1);
+      renderAttachChips();
+      const buttons = attachChipsEl.querySelectorAll(".attach-x");
+      (buttons[Math.min(i, buttons.length - 1)] || $("#btn-tools")).focus();
+    });
     chip.appendChild(x);
     attachChipsEl.appendChild(chip);
   });
@@ -1116,7 +1163,7 @@ async function uploadAttachments() {
   // that fail to index are reported but never block the message from sending.
   const out = [];
   if (!state.pendingFiles.length) return out;
-  const note = $("#indexing-note");
+  const note = $("#attachment-status");
   note.classList.remove("hidden");
   note.textContent = "Reading attachment…";
   for (const file of state.pendingFiles) {
@@ -1143,9 +1190,8 @@ function appendUserAttachChips(msgEl, attachments) {
   const wrap = document.createElement("div");
   wrap.className = "msg-att-chips";
   for (const a of attachments) {
-    const chip = document.createElement("span");
-    chip.className = "attach-chip sent";
-    chip.innerHTML = `📄 ${(a.name || "file").replace(/</g, "&lt;")}`;
+    const chip = fileChip(a.name || "File");
+    chip.classList.add("sent");
     wrap.appendChild(chip);
   }
   msgEl.appendChild(wrap);
@@ -1154,14 +1200,17 @@ function appendUserAttachChips(msgEl, attachments) {
 function updateStat() {
   const chunks = state.docs.reduce((a, d) => a + d.chunks, 0);
   const parts = [];
-  if (state.docs.length) parts.push(`${state.docs.length} doc${state.docs.length > 1 ? "s" : ""} · ${chunks.toLocaleString()} chunks`);
+  if (state.docs.length) parts.push(`${state.docs.length} document${state.docs.length !== 1 ? "s" : ""} (${chunks.toLocaleString()} chunks)`);
   if (state.sheets.length) parts.push(`${state.sheets.length} sheet${state.sheets.length > 1 ? "s" : ""}`);
-  $("#stat-line").textContent = parts.join("  ·  ");
+  const stat = $("#stat-line");
+  stat.textContent = parts.join(", ");
+  stat.classList.toggle("hidden", !parts.length);
 }
 
 /* ---------------- settings modal ---------------- */
 function openSettings() {
-  $("#modal-settings").classList.remove("hidden");
+  settingsDialog.showModal();
+  moveToasts();
   $("#key-input").value = "";
   refreshSettings();
 }
@@ -1202,7 +1251,7 @@ function refreshSettings() {
 }
 
 function closeSettings() {
-  $("#modal-settings").classList.add("hidden");
+  settingsDialog.close();
   const key = $("#key-input").value.trim();
   if (key) saveKey(key).catch((e) => toast(e.message, "err"));
   const tv = $("#tavily-input").value.trim();
@@ -1387,7 +1436,7 @@ function reloadWorkspace() {
 
 /* ---------------- resizable sidebar ---------------- */
 const SIDEBAR_KEY = "jarvis_sidebar_w";
-const SIDEBAR_MIN = 260, SIDEBAR_MAX = 480, SIDEBAR_DEFAULT = 360;
+const SIDEBAR_MIN = 240, SIDEBAR_MAX = 340, SIDEBAR_DEFAULT = 256;
 const resizer = $("#sidebar-resizer");
 let sidebarDrag = null;
 
@@ -1490,9 +1539,8 @@ function fmtTokens(n) {
 }
 
 function renderQuota(usage) {
-  const sidebar = $("#quota"), settings = $("#quota-settings");
+  const settings = $("#quota-settings");
   const visible = !!(usage && usage.used > 0);
-  sidebar.classList.toggle("hidden", !visible);
   settings.classList.toggle("hidden", !visible);
   if (!visible) return;
 
@@ -1500,19 +1548,15 @@ function renderQuota(usage) {
   const pct = usage.pct;
   const fillCls = pct == null ? "" : pct >= 90 ? "danger" : pct >= 75 ? "warn" : "";
 
-  $("#quota-fill").className = "quota-fill" + (fillCls ? " " + fillCls : "");
   $("#quota-settings-fill").className = "quota-fill" + (fillCls ? " " + fillCls : "");
   const width = pct == null ? 100 : Math.min(pct, 100);
-  $("#quota-fill").style.width = width + "%";
   $("#quota-settings-fill").style.width = width + "%";
 
   const summary = limit
     ? `${fmtTokens(used)} / ${fmtTokens(limit)} tokens used today`
     : `${fmtTokens(used)} tokens used today`;
-  $("#quota-text").textContent = summary;
   $("#quota-settings-text").textContent = summary;
   $("#quota-settings-pct").textContent = pct == null ? "" : `${pct}%`;
-  sidebar.title = limit ? `Groq daily usage: ${fmtTokens(used)} of ${fmtTokens(limit)} tokens` : summary;
 }
 
 async function refreshQuota() {
@@ -1522,19 +1566,259 @@ async function refreshQuota() {
   } catch (_) {}
 }
 
+/* ---------------- chat workspace controls ---------------- */
+const toolsButton = $("#btn-tools");
+const toolsMenu = $("#tools-menu");
+const toolPanel = $("#tool-panel");
+const settingsDialog = $("#modal-settings");
+const chatDialog = $("#chat-dialog");
+const chatNameInput = $("#chat-name-input");
+const chatNameForm = $("#chat-name-form");
+let chatDialogSession = null;
+let chatDialogPending = false;
+let chatDialogTrigger = null;
+const toolSections = document.querySelectorAll("[data-tool-panel]");
+const toolTitles = {
+  documents: "Document library", projects: "Projects", spreadsheets: "Spreadsheets",
+  memory: "Memory", tasks: "Tasks", notes: "Notes", prompts: "More prompts",
+};
+const toastRegion = $("#toasts");
+const sidebar = $("#sidebar");
+const historyButton = $("#btn-history");
+const mobile = window.matchMedia("(max-width: 767px)");
+
+function moveToasts() {
+  const parent = document.querySelector("dialog[open]") || document.body;
+  if (toastRegion.parentElement !== parent) parent.append(toastRegion);
+}
+
+function chatIsBusy() {
+  if (state.loadingChat) toast("Wait for the selected chat to open.", "err");
+  else if (state.uploading) toast("Wait for the attachments to finish uploading.", "err");
+  else if (state.streaming) toast("Wait for the response to finish or stop it first.", "err");
+  else return false;
+  return true;
+}
+
+async function updateChat(id, changes) {
+  return api(`/api/sessions/${id}`, {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(changes),
+  });
+}
+
+function openChatDialog(session, rename = false) {
+  if (chatIsBusy()) return;
+  chatDialogSession = session;
+  if (!chatDialog.open) chatDialogTrigger = document.activeElement;
+  $("#chat-dialog-title").textContent = rename ? "Rename chat" : "Chat actions";
+  $("#chat-actions").hidden = rename;
+  chatNameForm.hidden = !rename;
+  chatNameInput.value = session?.title || state.draftTitle;
+  chatNameInput.setCustomValidity("");
+  $("#chat-name-hint").hidden = !!session;
+  $("[data-chat-action='pin']").textContent = session?.pinned ? "Unpin chat" : "Pin chat";
+  if (!chatDialog.open) chatDialog.showModal();
+  moveToasts();
+  if (rename) {
+    chatNameInput.focus();
+    chatNameInput.select();
+  } else {
+    $("[data-chat-action='rename']").focus();
+  }
+}
+
+async function finishChatAction(action) {
+  if (chatDialogPending) return;
+  chatDialogPending = true;
+  chatDialog.setAttribute("aria-busy", "true");
+  try {
+    await action();
+    chatDialog.close();
+  } catch (err) {
+    toast(err.message, "err");
+  } finally {
+    chatDialogPending = false;
+    chatDialog.removeAttribute("aria-busy");
+  }
+}
+
+$("#btn-chat-title").addEventListener("click", () => {
+  const active = state.current ? { id: state.current, title: state.activeTitle } : null;
+  openChatDialog(active, true);
+});
+$("#btn-close-chat-dialog").addEventListener("click", () => {
+  if (!chatDialogPending) chatDialog.close();
+});
+chatDialog.addEventListener("cancel", (event) => { if (chatDialogPending) event.preventDefault(); });
+chatDialog.addEventListener("close", () => {
+  moveToasts();
+  if (chatDialogTrigger?.isConnected) chatDialogTrigger.focus();
+  else if (chatDialogSession) {
+    const action = [...document.querySelectorAll(".sess-btn")].find((b) => b.dataset.chatId === chatDialogSession.id);
+    (action || (historyIsOpen() ? $("#btn-new") : $("#btn-chat-title"))).focus();
+  }
+});
+chatNameInput.addEventListener("input", () => chatNameInput.setCustomValidity(""));
+chatNameForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const title = chatNameInput.value.trim();
+  if (!title) {
+    chatNameInput.setCustomValidity("Enter a chat name.");
+    chatNameInput.reportValidity();
+    return;
+  }
+  finishChatAction(async () => {
+    if (chatDialogSession) {
+      const { session } = await updateChat(chatDialogSession.id, { title });
+      if (state.current === session.id) state.activeTitle = session.title;
+      state.sessions = state.sessions.map((item) => item.id === session.id ? { ...item, ...session } : item);
+      renderSessions();
+    } else {
+      state.draftTitle = title;
+      renderChatTitle();
+    }
+  });
+});
+
+$("#chat-actions").addEventListener("click", (event) => {
+  const action = event.target.closest("[data-chat-action]")?.dataset.chatAction;
+  const session = chatDialogSession;
+  if (!action || !session || chatDialogPending) return;
+  if (action === "rename") {
+    openChatDialog(session, true);
+    return;
+  }
+  if (action === "delete" && !confirm("Delete this chat?")) return;
+  finishChatAction(async () => {
+    if (action === "pin") {
+      await updateChat(session.id, { pinned: !session.pinned });
+      await loadSessions();
+    } else if (action === "export") {
+      const conversation = await api(`/api/sessions/${session.id}/export`);
+      const blob = new Blob([JSON.stringify(conversation, null, 2)], { type: "application/json" });
+      downloadFile(blob, `jarvis-chat-${session.id.slice(0, 8)}.json`);
+    } else if (action === "delete") {
+      await api(`/api/sessions/${session.id}`, { method: "DELETE" });
+      state.sessions = state.sessions.filter((s) => s.id !== session.id);
+      if (state.current === session.id) {
+        chatDialogTrigger = inputEl;
+        newChat();
+      } else renderSessions();
+      toast("Chat deleted.", "ok");
+    }
+  });
+});
+
+function positionToolsMenu() {
+  if (toolsMenu.hidden) return;
+  const trigger = toolsButton.getBoundingClientRect();
+  const viewport = window.visualViewport;
+  const top = viewport?.offsetTop || 0;
+  const height = viewport?.height || window.innerHeight;
+  const above = trigger.top - top - 18;
+  const below = top + height - trigger.bottom - 18;
+  const opensDown = above < toolsMenu.scrollHeight && below > above;
+  toolsMenu.classList.toggle("opens-down", opensDown);
+  toolsMenu.style.setProperty("--tools-space", `${Math.max(0, opensDown ? below : above)}px`);
+}
+
+function setToolsOpen(open, restoreFocus = false) {
+  toolsMenu.hidden = !open;
+  toolsButton.setAttribute("aria-expanded", String(open));
+  if (open) {
+    positionToolsMenu();
+    $("#btn-attach").focus({ preventScroll: true });
+  } else if (restoreFocus) {
+    toolsButton.focus({ preventScroll: true });
+  }
+}
+
+function openTool(name) {
+  setToolsOpen(false, true);
+  $("#tool-panel-title").textContent = toolTitles[name];
+  for (const section of toolSections) section.hidden = section.dataset.toolPanel !== name;
+  if (!toolPanel.open) toolPanel.showModal();
+  toolPanel.querySelector(".tool-panel-body").scrollTop = 0;
+  moveToasts();
+}
+
+function historyIsOpen() {
+  return sidebar.classList.contains("is-open");
+}
+
+function setHistoryOpen(open, restoreFocus = true) {
+  sidebar.classList.toggle("is-open", open);
+  historyButton.setAttribute("aria-expanded", String(open));
+  $("#history-backdrop").hidden = !open;
+  $("main").inert = open;
+  if (open) {
+    setToolsOpen(false);
+    $("#btn-close-history").focus();
+  } else if (restoreFocus && mobile.matches) {
+    historyButton.focus();
+  }
+}
+
+function updateWorkspaceViewport() {
+  const viewport = window.visualViewport;
+  const height = mobile.matches && viewport?.scale === 1 ? `${viewport.height}px` : "";
+  document.documentElement.style.setProperty("--workspace-height", height);
+  positionToolsMenu();
+}
+
+toolsButton.addEventListener("click", () => setToolsOpen(toolsMenu.hidden));
+document.querySelectorAll("[data-open-tool]").forEach((button) => {
+  button.addEventListener("click", () => openTool(button.dataset.openTool));
+});
+function dismissToolsOutside(event) {
+  if (!toolsMenu.hidden && !event.target.closest(".tools-anchor")) setToolsOpen(false);
+}
+document.addEventListener("pointerdown", dismissToolsOutside);
+document.addEventListener("focusin", dismissToolsOutside);
+$("#btn-close-tool").addEventListener("click", () => toolPanel.close());
+toolPanel.addEventListener("click", (e) => { if (e.target === toolPanel) toolPanel.close(); });
+toolPanel.addEventListener("close", moveToasts);
+settingsDialog.addEventListener("close", moveToasts);
+settingsDialog.addEventListener("cancel", (e) => { e.preventDefault(); closeSettings(); });
+historyButton.addEventListener("click", () => setHistoryOpen(!historyIsOpen()));
+$("#btn-close-history").addEventListener("click", () => setHistoryOpen(false));
+$("#history-backdrop").addEventListener("click", () => setHistoryOpen(false));
+mobile.addEventListener("change", () => {
+  if (!mobile.matches && historyIsOpen()) setHistoryOpen(false, false);
+  updateWorkspaceViewport();
+});
+window.visualViewport?.addEventListener("resize", updateWorkspaceViewport);
+window.addEventListener("resize", updateWorkspaceViewport);
+updateWorkspaceViewport();
+
+document.addEventListener("keydown", (e) => {
+  if (toolPanel.open || settingsDialog.open || chatDialog.open) return;
+  if (e.key === "Escape" && !toolsMenu.hidden) {
+    e.preventDefault();
+    setToolsOpen(false, true);
+  } else if (e.key === "Escape" && historyIsOpen()) {
+    e.preventDefault();
+    setHistoryOpen(false);
+  }
+});
+
 /* ---------------- events ---------------- */
 sendBtn.addEventListener("click", async () => {
   if (state.streaming) { state.abortReason = "user"; state.abort.abort(); return; }
-  if (state.uploading) return;
+  if (chatIsBusy()) return;
   const text = inputEl.value.trim().slice(0, 4000);
   const hasPending = state.pendingFiles.length > 0;
   if (!text && !hasPending) return;
   state.uploading = true;
+  inputEl.readOnly = hasPending;
+  $("#btn-attach").disabled = hasPending;
   let atts = [];
   try {
     atts = await uploadAttachments();
   } finally {
     state.uploading = false;
+    inputEl.readOnly = false;
+    $("#btn-attach").disabled = false;
   }
   // attachment-only send: give the agent something to analyze
   const message = text || (atts.length ? `Please read and summarize the attached file${atts.length > 1 ? "s" : ""}.` : "");
@@ -1542,7 +1826,7 @@ sendBtn.addEventListener("click", async () => {
 });
 
 inputEl.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey) {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
     e.preventDefault();
     sendBtn.click();
   }
@@ -1550,14 +1834,18 @@ inputEl.addEventListener("keydown", (e) => {
 
 function autoResize() {
   inputEl.style.height = "auto";
-  inputEl.style.height = Math.min(inputEl.scrollHeight, 180) + "px";
+  const border = inputEl.offsetHeight - inputEl.clientHeight;
+  inputEl.style.height = Math.min(inputEl.scrollHeight + border, 180) + "px";
 }
 inputEl.addEventListener("input", autoResize);
 
 micBtn.addEventListener("click", toggleMic);
 
-// chat attachments (📎)
-$("#btn-attach").addEventListener("click", () => $("#attach-input").click());
+// Chat attachments and library documents keep separate upload flows.
+$("#btn-attach").addEventListener("click", () => {
+  setToolsOpen(false, true);
+  $("#attach-input").click();
+});
 $("#attach-input").addEventListener("change", (e) => {
   stageAttachFiles([...e.target.files]);
   e.target.value = "";
@@ -1566,10 +1854,16 @@ $("#attach-input").addEventListener("change", (e) => {
 // doc upload
 const dropzone = $("#dropzone");
 dropzone.addEventListener("click", () => $("#file-input").click());
-$("#btn-add").addEventListener("click", () => $("#file-input").click());
+$("#btn-add").addEventListener("click", () => {
+  setToolsOpen(false, true);
+  $("#file-input").click();
+});
 $("#file-input").addEventListener("change", (e) => {
-  uploadFiles([...e.target.files]);
+  const files = [...e.target.files];
   e.target.value = "";
+  if (!files.length) return;
+  if (!toolPanel.open) openTool("documents");
+  uploadFiles(files);
 });
 ["dragenter", "dragover"].forEach((ev) =>
   dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.add("drag"); }));
@@ -1606,10 +1900,8 @@ $("#mem-input").addEventListener("keydown", (e) => { if (e.key === "Enter") addM
 // tasks + notes
 $("#btn-task-add").addEventListener("click", addTaskFromInput);
 $("#task-input").addEventListener("keydown", (e) => { if (e.key === "Enter") addTaskFromInput(); });
-$("#btn-add-task").addEventListener("click", () => $("#task-input").focus());
 $("#btn-note-add").addEventListener("click", addNoteFromInput);
 $("#note-input").addEventListener("keydown", (e) => { if (e.key === "Enter") addNoteFromInput(); });
-$("#btn-add-note").addEventListener("click", () => $("#note-input").focus());
 
 $("#img-toggle").addEventListener("change", async (e) => {
   try {
@@ -1694,6 +1986,9 @@ $("#modal-settings").addEventListener("click", (e) => {
 
 // suggestion chips
 document.querySelectorAll(".chip").forEach((chip) =>
-  chip.addEventListener("click", () => sendMessage(chip.dataset.q)));
+  chip.addEventListener("click", () => {
+    if (toolPanel.open) toolPanel.close();
+    sendMessage(chip.dataset.q);
+  }));
 
 init().catch((err) => toast("Startup error: " + err.message, "err"));

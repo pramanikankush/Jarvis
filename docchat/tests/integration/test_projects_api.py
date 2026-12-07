@@ -113,7 +113,8 @@ def test_project_chat_injects_context_and_links_session(tmp_path, monkeypatch):
         assert client.put(f"/api/projects/{pid}/instructions",
                           json={"content": "Prefer small functions."}).status_code == 200
 
-        chat = client.post("/api/chat", json={"message": "Explain app.py", "project_id": pid})
+        chat = client.post("/api/chat", json={"message": "Explain app.py", "project_id": pid,
+                                             "title": "  Project walkthrough  "})
         assert chat.status_code == 200, chat.text
         assert "project answer" in chat.text
         assert captured and captured[-1]["project_id"] == pid
@@ -123,6 +124,12 @@ def test_project_chat_injects_context_and_links_session(tmp_path, monkeypatch):
 
         sessions = client.get("/api/sessions").json()["sessions"]
         assert sessions and sessions[0]["project_id"] == pid
+        assert sessions[0]["title"] == "Project walkthrough"
+
+        followup = client.post("/api/chat", json={"message": "Continue", "session_id": sessions[0]["id"],
+                                                 "title": "Do not change the existing title"})
+        assert followup.status_code == 200
+        assert client.get("/api/sessions").json()["sessions"][0]["title"] == "Project walkthrough"
     finally:
         server.agent_mod.Agent = real_agent
         server._config["groq_key"] = real_key

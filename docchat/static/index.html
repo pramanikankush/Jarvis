@@ -2,17 +2,35 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Jarvis — your AI assistant</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Jarvis AI workspace</title>
+<meta name="description" content="Chat with Jarvis and work with your files, spreadsheets, and notes.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=3">
+<link rel="stylesheet" href="./style.css?v=5">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23cc785c'/><path d='M50 22v56M22 50h56' stroke='%23faf9f5' stroke-width='10' stroke-linecap='round'/><path d='M33 33l34 34M67 33L33 67' stroke='%23faf9f5' stroke-width='7' stroke-linecap='round' opacity='.6'/></svg>">
 </head>
 <body>
+<svg class="icon-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-rail" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM9 4v16"/></symbol>
+  <symbol id="i-attach" viewBox="0 0 24 24"><path d="m20 11-8.6 8.6a4.5 4.5 0 0 1-6.4-6.4l9-9a3 3 0 0 1 4.2 4.2l-9 9a1.5 1.5 0 0 1-2.1-2.1l8.3-8.3"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7h7l2 2h9v11H3zM3 7V5h7l2 2h7v2"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 10h18m-18 5h18M10 10v9"/></symbol>
+  <symbol id="i-memory" viewBox="0 0 24 24"><path d="M6 6h12v12H6zM9 3v3m6-3v3M9 18v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3"/></symbol>
+  <symbol id="i-task" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 12l2.5 2.5L16 9"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M5 4h14v12l-4 4H5zM15 20v-4h4M8 9h8m-8 4h6"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h13m-5-5 5 5-5 5"/></symbol>
+  <symbol id="i-prompt" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4zM8 9h8m-8 3h5"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-2 7M20 4v6h-6"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="m14 5 5 5M4 20l4.5-1 12-12L17 3.5l-12 12z"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.1m6.9 0h.1m6.9 0h.1" stroke-width="3"/></symbol>
+</svg>
 <div id="app">
-  <aside id="sidebar">
+  <aside id="sidebar" aria-label="Chat history">
     <div class="brand">
       <span class="logo" aria-hidden="true">
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
@@ -20,98 +38,23 @@
           <path d="M5 5l10 10M15 5l-10 10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" opacity=".5"/>
         </svg>
       </span><span>Jarvis</span>
+      <button type="button" id="btn-close-history" class="rail-toggle" aria-label="Close chat history"><svg class="ui-icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
     </div>
     <div class="sidebar-scroll">
-      <section class="docs-section">
-        <div class="section-head">
-          <span>Documents</span>
-          <button id="btn-add" class="mini-btn" title="Add files">＋</button>
-        </div>
-        <div id="dropzone" class="dropzone">
-          Drop files here or click to add
-          <small>PDF · DOCX · PPTX · ODT · RTF · HTML · JSON · TXT · CSV · MD · images (OCR)</small>
-        </div>
-        <input type="file" id="file-input" multiple hidden
-               accept=".pdf,.docx,.pptx,.odt,.rtf,.html,.htm,.json,.txt,.md,.markdown,.csv,.log,.png,.jpg,.jpeg,.webp,.gif,.bmp,.tif,.tiff">
-        <div id="indexing-note" class="indexing-note hidden"></div>
-        <ul id="docs-list" class="docs-list"></ul>
-      </section>
-
-      <section>
-        <div class="section-head">
-          <span>Projects</span>
-          <button id="btn-add-project" class="mini-btn" title="Import a project archive">＋</button>
-        </div>
-        <input type="file" id="project-input" hidden accept=".zip,.tar,.tar.gz,.tgz">
-        <div id="project-status" class="indexing-note hidden"></div>
-        <ul id="projects-list" class="docs-list"></ul>
-      </section>
-
-      <section>
-        <div class="section-head">
-          <span>Spreadsheets</span>
-          <button id="btn-add-sheet" class="mini-btn" title="Add spreadsheet">＋</button>
-        </div>
-        <input type="file" id="sheet-input" hidden accept=".csv,.xlsx">
-        <ul id="sheets-list" class="docs-list"></ul>
-      </section>
-
-      <section>
-        <div class="section-head">
-          <span>Memory</span>
-          <button id="btn-refresh-memory" class="mini-btn" title="Refresh">↻</button>
-        </div>
-        <div class="mem-add-row">
-          <input type="text" id="mem-input" class="mem-input" placeholder="Add a fact… (e.g. 'prefers short answers')" aria-label="Add memory fact">
-          <button id="btn-mem-add" class="mini-btn" title="Save fact">＋</button>
-        </div>
-        <ul id="memory-list" class="docs-list"></ul>
-      </section>
-
-      <section>
-        <div class="section-head">
-          <span>Tasks</span>
-          <button id="btn-add-task" class="mini-btn" title="Add task">＋</button>
-        </div>
-        <div class="mem-add-row">
-          <input type="text" id="task-input" class="mem-input" placeholder="Add a task… (e.g. 'pay rent friday')" aria-label="Add task">
-          <button id="btn-task-add" class="mini-btn" title="Save task">＋</button>
-        </div>
-        <ul id="tasks-list" class="docs-list"></ul>
-      </section>
-
-      <section>
-        <div class="section-head">
-          <span>Notes</span>
-          <button id="btn-add-note" class="mini-btn" title="Add note">＋</button>
-        </div>
-        <div class="mem-add-row">
-          <input type="text" id="note-input" class="mem-input" placeholder="Add a note… (e.g. 'wifi password is…')" aria-label="Add note">
-          <button id="btn-note-add" class="mini-btn" title="Save note">＋</button>
-        </div>
-        <ul id="notes-list" class="docs-list"></ul>
-      </section>
-
-      <section>
-        <div class="section-head">
-          <span>Chats<span id="chat-limit" class="chat-limit hidden"></span></span>
-          <button id="btn-new" class="mini-btn" title="New chat" aria-label="New chat">
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-              <path d="M6 1.5v9M1.5 6h9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-            </svg>
-          </button>
-        </div>
+      <button type="button" id="btn-new" class="new-chat"><svg class="ui-icon" aria-hidden="true"><use href="#i-plus"></use></svg>New chat</button>
+      <div class="chat-history">
         <input type="search" id="chat-search" class="chat-search" placeholder="Search chats…" aria-label="Search chats">
+        <div class="section-head">Recent chats<span id="chat-limit" class="chat-limit hidden"></span></div>
         <ul id="sessions-list" class="sessions-list"></ul>
-      </section>
+      </div>
     </div>
     <div class="sidebar-foot">
-      <div id="quota" class="quota hidden" title="Groq daily token usage">
-        <div class="quota-bar"><div id="quota-fill" class="quota-fill"></div></div>
-        <span id="quota-text" class="quota-text"></span>
-      </div>
-      <div class="sidebar-foot-row">
-        <span id="stat-line" class="stat"></span>
+      <div id="identity-row" class="identity-row">
+        <span id="identity-avatar" class="identity-avatar hidden" aria-hidden="true"></span>
+        <div class="identity-main">
+          <span id="identity-meta" class="identity-label"></span>
+        </div>
+        <button id="btn-identity" class="ghost-btn identity-btn hidden">Sign in</button>
         <button id="btn-account" class="icon-btn account-btn hidden" title="Account" aria-label="Account">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <circle cx="8" cy="5.5" r="2.6" stroke="currentColor" stroke-width="1.4"/>
@@ -125,88 +68,179 @@
         </svg>
       </button>
       </div>
-      <div id="identity-row" class="identity-row">
-        <span id="identity-avatar" class="identity-avatar hidden" aria-hidden="true"></span>
-        <div class="identity-main">
-          <span id="identity-meta" class="identity-label"></span>
-        </div>
-        <button id="btn-identity" class="ghost-btn identity-btn hidden">Sign in</button>
-      </div>
     </div>
   </aside>
 
   <div id="sidebar-resizer" role="separator" aria-orientation="vertical"
-       aria-label="Resize sidebar" aria-valuenow="360" aria-valuemin="260"
-       aria-valuemax="480" tabindex="0" title="Drag to resize sidebar"></div>
+       aria-label="Resize sidebar" aria-valuenow="256" aria-valuemin="240"
+       aria-valuemax="340" tabindex="0" title="Drag to resize sidebar"></div>
 
+  <div id="history-backdrop" hidden></div>
   <main>
+    <header class="chat-top">
+      <button type="button" id="btn-history" class="rail-toggle" aria-label="Open chat history" aria-controls="sidebar" aria-expanded="false"><svg class="ui-icon" aria-hidden="true"><use href="#i-rail"></use></svg></button>
+      <button id="btn-chat-title" class="chat-title-button" type="button" aria-label="Rename chat: New chat" aria-haspopup="dialog">
+        <span id="chat-title">New chat</span>
+        <svg class="ui-icon" aria-hidden="true"><use href="#i-edit"></use></svg>
+      </button>
+    </header>
     <div id="chat-scroll">
       <div id="chat"></div>
       <div id="empty-state" class="empty-state">
-        <div class="empty-logo" aria-hidden="true">
-          <svg width="26" height="26" viewBox="0 0 20 20" fill="none">
-            <path d="M10 2v16M2 10h16" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
-            <path d="M5 5l10 10M15 5l-10 10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" opacity=".5"/>
-          </svg>
-        </div>
-        <h1>Hi, I'm Jarvis</h1>
-        <p>Ask me anything — your documents, spreadsheets, the web, or quick math. Voice input is supported via the mic button.</p>
+        <h1>What are we working on?</h1>
+        <p>Ask a question, work with a file, or try one of these.</p>
         <div class="chips">
-          <button class="chip" data-q="What can you do?">What can you do?</button>
-          <button class="chip" data-q="Plan my day: I have a morning study session, a workout, and 2 hours of project work">Plan my day</button>
-          <button class="chip" data-q="Quiz me on my uploaded documents">Quiz me on my documents</button>
-          <button class="chip" data-q="Summarize my uploaded documents">Summarize my documents</button>
-          <button class="chip" data-q="Analyze my spreadsheet: give me an overview of the data">Analyze my spreadsheet</button>
-          <button class="chip" data-q="Convert 100 USD to EUR and 5 km to miles">Convert units & currency</button>
-          <button class="chip" data-q="Generate an image of a friendly robot butler serving tea">Generate an image</button>
-          <button class="chip" data-q="Calculate 17% of 2350">Calculate something</button>
+          <button class="chip" data-q="Summarize my uploaded documents">Summarize my documents<svg class="ui-icon" aria-hidden="true"><use href="#i-arrow"></use></svg></button>
+          <button class="chip" data-q="Analyze my spreadsheet: give me an overview of the data">Analyze my spreadsheet<svg class="ui-icon" aria-hidden="true"><use href="#i-arrow"></use></svg></button>
+          <button class="chip" data-q="Plan my day: I have a morning study session, a workout, and 2 hours of project work">Plan my day<svg class="ui-icon" aria-hidden="true"><use href="#i-arrow"></use></svg></button>
         </div>
       </div>
     </div>
 
     <div id="key-banner" class="key-banner hidden">
       Add your Groq API key to start chatting.
-      <button id="btn-key-banner" class="mini-btn">Open Settings</button>
+      <button id="btn-key-banner" class="panel-action">Open Settings</button>
     </div>
 
     <div id="composer" class="composer">
       <div id="project-chip" class="project-chip hidden"></div>
       <div id="attach-chips" class="attach-chips hidden"></div>
       <div class="composer-box">
-        <button id="btn-attach" class="mic-btn attach-btn" title="Attach a document — it is analyzed with your next message"
-                aria-label="Attach document">
-          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path d="M13.4 7.3 7.9 12.8a3.4 3.4 0 0 1-4.8-4.8L8.6 2.5a2.3 2.3 0 0 1 3.2 3.2L6.3 11.2a1.15 1.15 0 0 1-1.6-1.6l4.9-4.9"
-                  stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-        </button>
+        <textarea id="input" rows="1" aria-label="Message Jarvis" placeholder="Message Jarvis"></textarea>
+        <div class="composer-toolbar">
+          <div class="tools-anchor">
+            <button type="button" id="btn-tools" class="tools-trigger" aria-controls="tools-menu" aria-expanded="false"><svg class="ui-icon" aria-hidden="true"><use href="#i-plus"></use></svg>Tools</button>
+            <div id="tools-menu" class="tools-menu" hidden>
+              <div class="tools-group">
+                <button type="button" id="btn-attach" class="tool-option" aria-labelledby="attach-label" aria-describedby="attach-description">
+                  <svg class="ui-icon" aria-hidden="true"><use href="#i-attach"></use></svg>
+                  <span><span id="attach-label">Attach to this message</span><small id="attach-description">Also saves to your library on send</small></span>
+                </button>
+                <button type="button" id="btn-add" class="tool-option" aria-labelledby="library-label" aria-describedby="library-description">
+                  <svg class="ui-icon" aria-hidden="true"><use href="#i-plus"></use></svg>
+                  <span><span id="library-label">Save to library</span><small id="library-description">Index without sending a message</small></span>
+                </button>
+                <button type="button" class="tool-option" data-open-tool="documents"><svg class="ui-icon" aria-hidden="true"><use href="#i-file"></use></svg>Manage documents</button>
+              </div>
+              <div class="tools-group tool-grid">
+                <button type="button" class="tool-option" data-open-tool="projects"><svg class="ui-icon" aria-hidden="true"><use href="#i-folder"></use></svg>Projects</button>
+                <button type="button" class="tool-option" data-open-tool="spreadsheets"><svg class="ui-icon" aria-hidden="true"><use href="#i-table"></use></svg>Spreadsheets</button>
+                <button type="button" class="tool-option" data-open-tool="memory"><svg class="ui-icon" aria-hidden="true"><use href="#i-memory"></use></svg>Memory</button>
+                <button type="button" class="tool-option" data-open-tool="tasks"><svg class="ui-icon" aria-hidden="true"><use href="#i-task"></use></svg>Tasks</button>
+                <button type="button" class="tool-option" data-open-tool="notes"><svg class="ui-icon" aria-hidden="true"><use href="#i-note"></use></svg>Notes</button>
+                <button type="button" class="tool-option" data-open-tool="prompts"><svg class="ui-icon" aria-hidden="true"><use href="#i-prompt"></use></svg>More prompts</button>
+              </div>
+            </div>
+          </div>
+          <button id="btn-mic" class="mic-btn" title="Voice input — click to start/stop recording" aria-label="Voice input">
+            <svg width="15" height="16" viewBox="0 0 15 16" fill="none" aria-hidden="true">
+              <rect x="4.5" y="1" width="6" height="9.5" rx="3" stroke="currentColor" stroke-width="1.4"/>
+              <path d="M2.5 7.5a5 5 0 0 0 10 0M7.5 12.5V15M5 15h5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+          </button>
+          <button id="btn-send" class="send-btn" title="Send" aria-label="Send message">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
         <input type="file" id="attach-input" multiple hidden
                accept=".pdf,.docx,.pptx,.odt,.rtf,.html,.htm,.json,.txt,.md,.markdown,.csv,.log,.png,.jpg,.jpeg,.webp,.gif,.bmp,.tif,.tiff">
-        <button id="btn-mic" class="mic-btn" title="Voice input — click to start/stop recording" aria-label="Voice input">
-          <svg width="15" height="16" viewBox="0 0 15 16" fill="none" aria-hidden="true">
-            <rect x="4.5" y="1" width="6" height="9.5" rx="3" stroke="currentColor" stroke-width="1.4"/>
-            <path d="M2.5 7.5a5 5 0 0 0 10 0M7.5 12.5V15M5 15h5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-          </svg>
-        </button>
-        <textarea id="input" rows="1"
-          placeholder="Ask me anything… (Enter to send, Shift+Enter for new line)"></textarea>
-        <button id="btn-send" class="send-btn" title="Send" aria-label="Send message">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-        </button>
       </div>
-      <div class="composer-hint">📎 Attach a file with any message · documents · spreadsheets · web · math · tasks · notes · quizzes · conversions · images.</div>
+      <div id="attachment-status" class="indexing-note hidden" role="status"></div>
     </div>
   </main>
 </div>
 
-<div id="modal-settings" class="modal hidden">
+<dialog id="chat-dialog" aria-labelledby="chat-dialog-title">
   <div class="modal-card">
     <div class="modal-head">
-      <span>Settings</span>
-      <button id="btn-close-settings" class="icon-btn">✕</button>
+      <h2 id="chat-dialog-title">Chat actions</h2>
+      <button id="btn-close-chat-dialog" type="button" class="icon-btn" aria-label="Close chat dialog">
+        <svg class="ui-icon" aria-hidden="true"><use href="#i-close"></use></svg>
+      </button>
     </div>
+    <div id="chat-actions" class="chat-actions">
+      <button type="button" class="tool-option" data-chat-action="rename">Rename chat</button>
+      <button type="button" class="tool-option" data-chat-action="pin">Pin chat</button>
+      <button type="button" class="tool-option" data-chat-action="export">Export conversation</button>
+      <button type="button" class="tool-option danger-text" data-chat-action="delete">Delete chat</button>
+    </div>
+    <form id="chat-name-form" hidden>
+      <label class="field-label" for="chat-name-input">Chat name</label>
+      <input id="chat-name-input" type="text" maxlength="200" required aria-describedby="chat-name-hint">
+      <p id="chat-name-hint" class="panel-hint" hidden>Your chat name will be saved when you send the first message.</p>
+      <button type="submit" class="primary-btn">Save name</button>
+    </form>
+  </div>
+</dialog>
+
+<dialog id="tool-panel" aria-labelledby="tool-panel-title">
+  <div class="tool-panel-inner">
+    <header class="tool-panel-head">
+      <h2 id="tool-panel-title"></h2>
+      <button type="button" id="btn-close-tool" class="icon-btn" aria-label="Close tool panel" autofocus><svg class="ui-icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
+    </header>
+    <div class="tool-panel-body">
+      <section data-tool-panel="documents" hidden>
+        <button type="button" id="dropzone" class="dropzone" aria-describedby="library-file-hint"><svg class="ui-icon" aria-hidden="true"><use href="#i-file"></use></svg>Drop files or browse</button>
+        <p id="library-file-hint" class="panel-hint">Documents and images up to 50 MB</p>
+        <input type="file" id="file-input" multiple hidden
+               accept=".pdf,.docx,.pptx,.odt,.rtf,.html,.htm,.json,.txt,.md,.markdown,.csv,.log,.png,.jpg,.jpeg,.webp,.gif,.bmp,.tif,.tiff">
+        <div id="indexing-note" class="indexing-note hidden" role="status"></div>
+        <ul id="docs-list" class="docs-list"></ul>
+      </section>
+      <section data-tool-panel="projects" hidden>
+        <button type="button" id="btn-add-project" class="panel-action"><svg class="ui-icon" aria-hidden="true"><use href="#i-plus"></use></svg>Import archive</button>
+        <input type="file" id="project-input" hidden accept=".zip,.tar,.tar.gz,.tgz">
+        <div id="project-status" class="indexing-note hidden" role="status"></div>
+        <ul id="projects-list" class="docs-list"></ul>
+      </section>
+      <section data-tool-panel="spreadsheets" hidden>
+        <button type="button" id="btn-add-sheet" class="panel-action"><svg class="ui-icon" aria-hidden="true"><use href="#i-plus"></use></svg>Add spreadsheet</button>
+        <input type="file" id="sheet-input" hidden accept=".csv,.xlsx">
+        <ul id="sheets-list" class="docs-list"></ul>
+      </section>
+      <section data-tool-panel="memory" hidden>
+        <div class="mem-add-row">
+          <input type="text" id="mem-input" class="mem-input" placeholder="Add a fact…" aria-label="Add memory fact">
+          <button type="button" id="btn-mem-add" class="panel-action"><svg class="ui-icon" aria-hidden="true"><use href="#i-plus"></use></svg>Save fact</button>
+        </div>
+        <button type="button" id="btn-refresh-memory" class="panel-action"><svg class="ui-icon" aria-hidden="true"><use href="#i-refresh"></use></svg>Refresh memory</button>
+        <ul id="memory-list" class="docs-list"></ul>
+      </section>
+      <section data-tool-panel="tasks" hidden>
+        <div class="mem-add-row">
+          <input type="text" id="task-input" class="mem-input" placeholder="Add a task…" aria-label="Add task">
+          <button type="button" id="btn-task-add" class="panel-action"><svg class="ui-icon" aria-hidden="true"><use href="#i-plus"></use></svg>Save task</button>
+        </div>
+        <ul id="tasks-list" class="docs-list"></ul>
+      </section>
+      <section data-tool-panel="notes" hidden>
+        <div class="mem-add-row">
+          <input type="text" id="note-input" class="mem-input" placeholder="Add a note…" aria-label="Add note">
+          <button type="button" id="btn-note-add" class="panel-action"><svg class="ui-icon" aria-hidden="true"><use href="#i-plus"></use></svg>Save note</button>
+        </div>
+        <ul id="notes-list" class="docs-list"></ul>
+      </section>
+      <section class="prompt-list" data-tool-panel="prompts" hidden>
+          <button class="chip" data-q="What can you do?">What can you do?</button>
+          <button class="chip" data-q="Quiz me on my uploaded documents">Quiz me on my documents</button>
+          <button class="chip" data-q="Convert 100 USD to EUR and 5 km to miles">Convert units & currency</button>
+          <button class="chip" data-q="Generate an image of a friendly robot butler serving tea">Generate an image</button>
+          <button class="chip" data-q="Calculate 17% of 2350">Calculate something</button>
+      </section>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="modal-settings" class="modal" aria-labelledby="settings-title">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2 id="settings-title">Settings</h2>
+      <button type="button" id="btn-close-settings" class="icon-btn" aria-label="Close settings" autofocus><svg class="ui-icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
+    </div>
+    <p id="stat-line" class="stat hidden"></p>
     <label class="field-label" for="key-input">Groq API Key</label>
     <div class="key-row">
       <input type="password" id="key-input" placeholder="gsk_…" autocomplete="off">
@@ -221,7 +255,7 @@
       <div class="quota-bar"><div id="quota-settings-fill" class="quota-fill"></div></div>
       <span id="quota-settings-text" class="quota-text"></span>
     </div>
-    <label class="field-label" for="tavily-input">Tavily API Key <span class="opt-note">(optional — for web search)</span></label>
+    <label class="field-label" for="tavily-input">Tavily API Key <span class="opt-note">(optional, for web search)</span></label>
     <div class="key-row">
       <input type="password" id="tavily-input" placeholder="tvly_…" autocomplete="off">
     </div>
@@ -261,12 +295,12 @@
       <button id="btn-clear-key" class="ghost-btn danger-text">Remove key</button>
     </div>
   </div>
-</div>
+</dialog>
 
-<div id="toasts"></div>
+<div id="toasts" role="status"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
-<script src="/app.js?v=6"></script>
+<script src="/app.js?v=9"></script>
 </body>
 </html>

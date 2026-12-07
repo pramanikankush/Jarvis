@@ -921,6 +921,8 @@ async def chat(request: Request):
     if not question:
         raise HTTPException(400, "Empty question")
     sid = body.get("session_id") or None
+    requested_title = body.get("title")
+    title = requested_title.strip()[:200] if isinstance(requested_title, str) else ""
     project_id = (body.get("project_id") or "").strip() or None
     attachments = ingest.resolve_attachments(DB.for_user(identity(request).uid), body.get("attachments"))
     user = identity(request)
@@ -928,7 +930,8 @@ async def chat(request: Request):
 
     async def gen():
         try:
-            if sid and db.get_session(sid):
+            session = db.get_session(sid) if sid else None
+            if session:
                 session_id = sid
                 history = [m for m in db.messages(sid) if m["role"] in ("user", "assistant")][-20:]
             else:
@@ -941,7 +944,8 @@ async def chat(request: Request):
                     )
                     yield sse({"type": "done", "answer": "", "sources": []})
                     return
-                session_id = db.create_session(question[:70] or "New chat")["id"]
+                session = db.create_session(title or question[:70])
+                session_id = session["id"]
                 history = []
 
             if project_id and not db.get_project(project_id):
@@ -967,7 +971,7 @@ async def chat(request: Request):
                 return
 
             db.add_message(session_id, "user", question)
-            yield sse({"type": "start", "session_id": session_id})
+            yield sse({"type": "start", "session_id": session_id, "title": session["title"]})
 
             a = agent_mod.Agent(
                 key=key,
@@ -1039,9 +1043,7 @@ async def landing():
 
 @app.get("/app")
 async def app_index():
-    """The Jarvis chat application. Served at /app so the landing page can
-    own the root URL. All app assets/APIs use absolute paths (/style.css,
-    /app.js, /api/...), so nothing breaks at this sub-path."""
+    """Serve the chat workspace at /app, leaving the root URL for the landing page."""
     return FileResponse(os.path.join(STATIC_DIR, "index.html"))
 
 

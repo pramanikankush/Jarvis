@@ -59,7 +59,7 @@ developer deep-dive (module layout, trade-offs, internals).
 | **Hybrid retrieval** | Vector cosine **+** FTS5 BM25, fused with **Reciprocal Rank Fusion**, relevance-gated | SQLite FTS5, numpy |
 | **Agentic RAG** | The agent decides *whether* to search, rewrites queries, re-searches when evidence is thin | JSON-mode routing |
 | **Visible planner** | Multi-step requests get a live "Jarvis's plan" checklist the agent works through and revises | plan-aware decision loop |
-| **Everyday toolkit** | Tasks (to-dos with due dates), quick notes, unit/currency conversion — per-user, in the sidebar | SQLite + registry tools |
+| **Everyday toolkit** | Per-user tasks and notes in the composer's Tools menu, plus unit and currency conversion in chat | SQLite + registry tools |
 | **Study mode** | "Quiz me on my documents" — generates a quiz from retrieved passages and grades your answers | retrieval + one LLM call |
 | **URL reading** | Paste a link → Jarvis fetches the page and extracts/summarizes the readable text | httpx + stdlib HTML strip |
 | **Image generation** | "Make me an image of…" — free, keyless (Pollinations.ai), disable in Settings | external image URL service |
@@ -72,7 +72,7 @@ developer deep-dive (module layout, trade-offs, internals).
 | **Memory** | Long-term facts + per-session task context + rolling summary — never the full conversation | SQLite |
 | **Voice** | 🎤 → MediaRecorder → Groq Whisper → same agent → Groq Orpheus TTS (browser speech fallback) | Groq audio APIs |
 | **Chat management** | New / history / continue / rename / pin / search / export to JSON | SQLite |
-| **Usage meter** | Per-model daily token tracking surfaced in the sidebar + Settings | local `usage.json` |
+| **Usage meter** | Per-model daily token tracking in Settings | local `usage.json` |
 
 ---
 
@@ -92,8 +92,10 @@ Then:
    `GROQ_API_KEY` in the environment (env var always wins).
 2. Optional: add a **Tavily key** (`TAVILY_API_KEY`) for higher-quality web search.
    Without it, search automatically falls back to keyless DuckDuckGo.
-3. Drop files into **Documents** (they're parsed, chunked, and embedded locally) and
-   spreadsheets into **Spreadsheets**.
+3. Open **Tools** beside the message box. **Attach to this message** indexes the
+   file in your library when you send and includes it in that turn. **Save to library**
+   indexes the file by itself. Choose **Spreadsheets** to upload a sheet, or use
+   drag-and-drop in the document library.
 4. Chat. Ask about your files, your spreadsheet, the web, or quick math. Tap 🎤 for voice.
 
 ### Routes
@@ -276,7 +278,7 @@ optional and never breaks text chat.
 Groq has no public usage endpoint, so Jarvis tracks tokens locally per model in
 `data/usage.json` (from each response's `usage.total_tokens`). 429 rate-limit bodies carry
 the account's own `Limit/Used` counters, which correct the local count upward so a fresh
-install converges on real usage. The sidebar footer and Settings show the meter.
+install converges on real usage. Settings shows the meter.
 
 ---
 
